@@ -1,0 +1,360 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Listen & Spell</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: 20px 12px;
+  font-family: Arial, sans-serif;
+  background: linear-gradient(135deg,#e0f2fe,#f3e8ff);
+  color: #334155;
+  text-align: center;
+  min-height: 100vh;
+}
+h1 { color: #6d28d9; margin: 10px 0; }
+main {
+  max-width: 520px;
+  margin: 20px auto;
+  padding: 24px 14px;
+  background: white;
+  border-radius: 28px;
+  box-shadow: 0 10px 35px #64748b22;
+}
+button {
+  font: inherit;
+  cursor: pointer;
+  border: 0;
+  border-radius: 14px;
+  padding: 12px 16px;
+  background: #ede9fe;
+  color: #5b21b6;
+  touch-action: manipulation;
+}
+button:disabled { opacity: .3; cursor: default; }
+.modes {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.active { background: #7c3aed; color: white; }
+#picture {
+  font-size: 100px;
+  min-height: 140px;
+  display: grid;
+  place-items: center;
+}
+#listen {
+  background: #0ea5e9;
+  color: white;
+  font-weight: bold;
+  font-size: 20px;
+}
+#slots, #letters {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 22px 0;
+}
+.slot, .letter {
+  width: 44px;
+  height: 54px;
+  padding: 0;
+  font-size: 30px;
+  font-weight: bold;
+}
+.slot {
+  background: #f8fafc;
+  border: 2px dashed #a5b4fc;
+}
+.letter {
+  background: #fef3c7;
+  color: #92400e;
+  box-shadow: 0 4px #fcd34d;
+}
+#message {
+  min-height: 48px;
+  font-size: 18px;
+  font-weight: bold;
+}
+#next {
+  background: #16a34a;
+  color: white;
+  font-weight: bold;
+}
+#progress { color: #64748b; }
+</style>
+</head>
+<body>
+<h1>🎧 Listen & Spell</h1>
+<p>Послушай и собери слово!</p>
+
+<div class="modes">
+  <button data-mode="easy">Простые</button>
+  <button data-mode="hard">Посложнее</button>
+  <button data-mode="all" class="active">Все слова</button>
+</div>
+
+<main>
+  <div id="progress"></div>
+  <div id="picture"></div>
+  <button id="listen">🔊 Послушать</button>
+  <div id="slots"></div>
+  <div id="letters"></div>
+  <div id="message" aria-live="polite"></div>
+  <button id="reset">↶ Заново</button>
+  <button id="next" hidden>Дальше →</button>
+</main>
+
+<script>
+const words = [
+  ["cat","🐱"],
+  ["big","🐘"],
+  ["bat","🦇"],
+  ["tag","🏷️"],
+  ["back","🔙"],
+  ["bag","👜"],
+  ["cap","🧢"],
+  ["top","🔝"],
+  ["pot","🍲"],
+  ["map","🗺️"],
+  ["pig","🐷"],
+  ["mop","🧹"],
+  ["mat","🟫"],
+  ["cop","👮"],
+  ["egg","🥚"],
+  ["den","🦊🏠"],
+  ["net","🥅"],
+  ["pen","🖊️"],
+  ["dog","🐶"],
+  ["ten","🔟"],
+  ["man","👨"],
+  ["pan","🍳"],
+  ["tent","⛺"],
+  ["bed","🛏️"],
+  ["book","📕"],
+  ["hot","🥵"],
+  ["fan","🪭"],
+  ["red","🔴"],
+  ["fat","🐈"],
+  ["hen","🐔"],
+  ["hat","🎩"],
+  ["rod","🎣"],
+  ["fish","🐟"],
+  ["sun","☀️"],
+  ["mum","👩‍👧"],
+  ["bug","🐞"],
+  ["cup","☕"],
+  ["rug","🟫"],
+  ["mug","🍵"],
+  ["hug","🫂"],
+  ["lid","🫙"],
+  ["kid","🧒"],
+  ["duck","🦆"],
+  ["black","⚫"],
+  ["toy","🧸"],
+  ["say","🗣️"],
+  ["play","⚽"],
+  ["boy","👦"],
+  ["jam","🍓🫙"],
+  ["jet","✈️"],
+  ["jab","🥊"],
+  ["jump","🤸"],
+  ["yell","📢"],
+  ["vet","👩‍⚕️🐶"],
+  ["yes","👍"],
+  ["chair","🪑"],
+  ["fox","🦊"],
+  ["box","📦"],
+  ["zoo","🦁🐒🦒"]
+];
+
+const $ = id => document.getElementById(id);
+const alphabet = "abcdefghijklmnopqrstuvwxyz";
+const advanced = new Set([
+  "back","tent","book","fish","duck",
+  "black","toy","say","play","boy",
+  "jump","yell","chair","zoo"
+]);
+
+let mode = "all";
+let queue = [];
+let index = 0;
+let word = "";
+let tiles = [];
+let selected = [];
+let solved = false;
+
+function shuffle(items) {
+  const a = [...items];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function start(newMode) {
+  mode = newMode;
+  queue = shuffle(words.filter(([w]) =>
+    mode === "all" ||
+    (mode === "easy" && !advanced.has(w)) ||
+    (mode === "hard" && advanced.has(w))
+  ));
+  index = 0;
+  document.querySelectorAll("[data-mode]").forEach(b =>
+    b.classList.toggle("active", b.dataset.mode === mode)
+  );
+  loadWord();
+}
+
+function loadWord() {
+  if (index >= queue.length) {
+    $("picture").textContent = "🏆";
+    $("progress").textContent = "Все задания выполнены!";
+    $("slots").replaceChildren();
+    $("letters").replaceChildren();
+    $("message").textContent = "Молодец! Well done!";
+    $("message").style.color = "#16a34a";
+    $("listen").hidden = true;
+    $("reset").hidden = true;
+    $("next").hidden = false;
+    $("next").textContent = "Играть ещё";
+    return;
+  }
+
+  const [w, picture] = queue[index];
+  word = w;
+  solved = false;
+  selected = [];
+
+  const extras = shuffle(
+    [...alphabet].filter(c => !word.includes(c))
+  ).slice(0, 2);
+
+  tiles = shuffle([...word, ...extras]);
+
+  $("picture").textContent = picture;
+  $("progress").textContent =
+    `Задание ${index + 1} из ${queue.length}`;
+  $("message").textContent = "";
+  $("listen").hidden = false;
+  $("reset").hidden = false;
+  $("reset").disabled = false;
+  $("next").hidden = true;
+  $("next").textContent = "Дальше →";
+
+  render();
+}
+
+function render() {
+  $("slots").replaceChildren();
+  $("letters").replaceChildren();
+
+  for (let i = 0; i < word.length; i++) {
+    const b = document.createElement("button");
+    b.className = "slot";
+    b.textContent =
+      i < selected.length ? tiles[selected[i]] : "";
+    b.setAttribute("aria-label", `Буква ${i + 1}`);
+    b.onclick = () => {
+      if (solved || i >= selected.length) return;
+      selected.splice(i, 1);
+      $("message").textContent = "";
+      render();
+    };
+    $("slots").append(b);
+  }
+
+  tiles.forEach((letter, i) => {
+    const b = document.createElement("button");
+    b.className = "letter";
+    b.textContent = letter;
+    b.disabled = solved || selected.includes(i);
+    b.onclick = () => {
+      if (solved || selected.length >= word.length) return;
+      selected.push(i);
+      render();
+      check();
+    };
+    $("letters").append(b);
+  });
+}
+
+function check() {
+  if (selected.length !== word.length) return;
+
+  const answer = selected.map(i => tiles[i]).join("");
+
+  if (answer === word) {
+    solved = true;
+    $("message").textContent = "🌟 Отлично! Well done!";
+    $("message").style.color = "#16a34a";
+    $("next").hidden = false;
+    $("reset").disabled = true;
+    render();
+  } else {
+    $("message").textContent =
+      "Попробуй ещё раз! Нажми на букву, чтобы убрать её.";
+    $("message").style.color = "#dc2626";
+  }
+}
+
+function speak() {
+  if (!("speechSynthesis" in window)) {
+    $("message").textContent =
+      "Озвучка недоступна в этом браузере.";
+    return;
+  }
+
+  speechSynthesis.cancel();
+
+  const speech = new SpeechSynthesisUtterance(word);
+  speech.lang = "en-GB";
+  speech.rate = 0.8;
+
+  const voices = speechSynthesis.getVoices();
+  const voice = voices.find(v => v.lang === "en-GB") ||
+    voices.find(v => v.lang.startsWith("en"));
+
+  if (voice) speech.voice = voice;
+
+  speech.onerror = () => {
+    $("message").textContent =
+      "Не удалось воспроизвести звук. Попробуй ещё раз.";
+  };
+
+  speechSynthesis.speak(speech);
+}
+
+$("listen").onclick = speak;
+
+$("reset").onclick = () => {
+  selected = [];
+  $("message").textContent = "";
+  render();
+};
+
+$("next").onclick = () => {
+  if (index >= queue.length) {
+    start(mode);
+  } else {
+    index++;
+    loadWord();
+  }
+};
+
+document.querySelectorAll("[data-mode]").forEach(b => {
+  b.onclick = () => start(b.dataset.mode);
+});
+
+start("all");
+</script>
+</body>
+</html>
