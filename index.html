@@ -92,6 +92,7 @@ button:disabled { opacity: .3; cursor: default; }
 </style>
 </head>
 <body>
+
 <h1>🎧 Listen & Spell</h1>
 <p>Послушай и собери слово!</p>
 
@@ -172,15 +173,17 @@ const words = [
   ["chair","🪑"],
   ["fox","🦊"],
   ["box","📦"],
-  ["zoo","🦁🐒🦒"]
+  ["zoo","🦁🐒🦒"],
+  ["the","👂"]
 ];
 
 const $ = id => document.getElementById(id);
 const alphabet = "abcdefghijklmnopqrstuvwxyz";
+
 const advanced = new Set([
   "back","tent","book","fish","duck",
   "black","toy","say","play","boy",
-  "jump","yell","chair","zoo"
+  "jump","yell","chair","zoo","the"
 ]);
 
 let mode = "all";
@@ -190,6 +193,14 @@ let word = "";
 let tiles = [];
 let selected = [];
 let solved = false;
+let currentAudio = null;
+
+function stopAudio() {
+  if (currentAudio) {
+    currentAudio.pause();
+    currentAudio = null;
+  }
+}
 
 function shuffle(items) {
   const a = [...items];
@@ -201,20 +212,27 @@ function shuffle(items) {
 }
 
 function start(newMode) {
+  stopAudio();
   mode = newMode;
+
   queue = shuffle(words.filter(([w]) =>
     mode === "all" ||
     (mode === "easy" && !advanced.has(w)) ||
     (mode === "hard" && advanced.has(w))
   ));
+
   index = 0;
+
   document.querySelectorAll("[data-mode]").forEach(b =>
     b.classList.toggle("active", b.dataset.mode === mode)
   );
+
   loadWord();
 }
 
 function loadWord() {
+  stopAudio();
+
   if (index >= queue.length) {
     $("picture").textContent = "🏆";
     $("progress").textContent = "Все задания выполнены!";
@@ -243,6 +261,7 @@ function loadWord() {
   $("picture").textContent = picture;
   $("progress").textContent =
     `Задание ${index + 1} из ${queue.length}`;
+
   $("message").textContent = "";
   $("listen").hidden = false;
   $("reset").hidden = false;
@@ -259,30 +278,40 @@ function render() {
 
   for (let i = 0; i < word.length; i++) {
     const b = document.createElement("button");
+
     b.className = "slot";
+
     b.textContent =
       i < selected.length ? tiles[selected[i]] : "";
+
     b.setAttribute("aria-label", `Буква ${i + 1}`);
+
     b.onclick = () => {
       if (solved || i >= selected.length) return;
+
       selected.splice(i, 1);
       $("message").textContent = "";
       render();
     };
+
     $("slots").append(b);
   }
 
   tiles.forEach((letter, i) => {
     const b = document.createElement("button");
+
     b.className = "letter";
     b.textContent = letter;
     b.disabled = solved || selected.includes(i);
+
     b.onclick = () => {
       if (solved || selected.length >= word.length) return;
+
       selected.push(i);
       render();
       check();
     };
+
     $("letters").append(b);
   });
 }
@@ -294,43 +323,36 @@ function check() {
 
   if (answer === word) {
     solved = true;
+
     $("message").textContent = "🌟 Отлично! Well done!";
     $("message").style.color = "#16a34a";
+
     $("next").hidden = false;
     $("reset").disabled = true;
+
     render();
   } else {
     $("message").textContent =
       "Попробуй ещё раз! Нажми на букву, чтобы убрать её.";
+
     $("message").style.color = "#dc2626";
   }
 }
 
 function speak() {
-  if (!("speechSynthesis" in window)) {
-    $("message").textContent =
-      "Озвучка недоступна в этом браузере.";
-    return;
-  }
+  stopAudio();
 
-  speechSynthesis.cancel();
+  const audio = new Audio(`audio/${word}.mp3`);
+  currentAudio = audio;
 
-  const speech = new SpeechSynthesisUtterance(word);
-  speech.lang = "en-GB";
-  speech.rate = 0.8;
+  audio.play().catch(() => {
+    if (currentAudio !== audio) return;
 
-  const voices = speechSynthesis.getVoices();
-  const voice = voices.find(v => v.lang === "en-GB") ||
-    voices.find(v => v.lang.startsWith("en"));
-
-  if (voice) speech.voice = voice;
-
-  speech.onerror = () => {
     $("message").textContent =
       "Не удалось воспроизвести звук. Попробуй ещё раз.";
-  };
 
-  speechSynthesis.speak(speech);
+    $("message").style.color = "#dc2626";
+  });
 }
 
 $("listen").onclick = speak;
@@ -356,5 +378,6 @@ document.querySelectorAll("[data-mode]").forEach(b => {
 
 start("all");
 </script>
+
 </body>
 </html>
